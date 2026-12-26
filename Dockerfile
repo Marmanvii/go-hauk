@@ -3,10 +3,11 @@ WORKDIR /app
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
-RUN CGO_ENABLED=0 go build -ldflags="-s -w" -o hauk .
+RUN go test ./... && CGO_ENABLED=0 go build -ldflags="-s -w" -o hauk .
 
 FROM alpine:3.23
-RUN apk add --no-cache ca-certificates
+RUN apk add --no-cache ca-certificates && adduser -D -u 10001 hauk
 COPY --from=builder /app/hauk /usr/local/bin/
 EXPOSE 8080
+USER hauk
 CMD ["hauk"]
