@@ -1,6 +1,7 @@
 package ratelimit
 
 import (
+	"net"
 	"net/http"
 	"strings"
 	"sync"
@@ -57,9 +58,17 @@ func (l *Limiter) Allow(key string) bool {
 
 	e, ok := l.entries[key]
 	if !ok || now.After(e.resetAt) {
-		// new entry - check cap first
+		// new entry - evict the stale/oldest entry when at capacity instead of
+		// rejecting new clients (prevents a full table from locking everyone out)
 		if len(l.entries) >= maxEntries {
-			return false
+			var oldestKey string
+			var oldest time.Time
+			for k, ent := range l.entries {
+				if oldestKey == "" || ent.resetAt.Before(oldest) {
+					oldestKey, oldest = k, ent.resetAt
+				}
+			}
+			delete(l.entries, oldestKey)
 		}
 		l.entries[key] = &entry{
 			count:   1,
@@ -101,10 +110,18 @@ func (l *Limiter) WrapFunc(next http.HandlerFunc) http.HandlerFunc {
 }
 
 func (l *Limiter) clientIP(r *http.Request) string {
-	if l.trustProxy {
+	host := r.RemoteAddr
+	if h, _, err := net.SplitHostPort(r.RemoteAddr); err == nil {
+		host = h
+	}
+	host = strings.Trim(host, "[]")
+
+	// Only trust forwarding headers from a local reverse proxy or tunnel
+	// (loopback/private peer), never from the open internet.
+	if l.trustProxy && isLocalProxy(host) {
 		// Cloudflare sets CF-Connecting-IP and overwrites client-supplied values.
-		if cf := r.Header.Get("CF-Connecting-IP"); cf != "" {
-			return strings.TrimSpace(cf)
+		if cf := strings.TrimSpace(r.Header.Get("CF-Connecting-IP")); cf != "" {
+			return cf
 		}
 		// check X-Forwarded-For (railway, nginx, etc)
 		if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
@@ -114,13 +131,21 @@ func (l *Limiter) clientIP(r *http.Request) string {
 			return strings.TrimSpace(xff)
 		}
 		// check X-Real-IP
-		if xri := r.Header.Get("X-Real-IP"); xri != "" {
+		if xri := strings.TrimSpace(r.Header.Get("X-Real-IP")); xri != "" {
 			return xri
 		}
 	}
-	// use remote addr directly
-	if idx := strings.LastIndex(r.RemoteAddr, ":"); idx != -1 {
-		return r.RemoteAddr[:idx]
+	return host
+}
+
+// isLocalProxy reports whether peer is a loopback or private network address.
+func isLocalProxy(peer string) bool {
+	ip := net.ParseIP(peer)
+	if ip == nil {
+		return false
 	}
-	return r.RemoteAddr
+	if ip4 := ip.To4(); ip4 != nil {
+		ip = ip4
+	}
+	return ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast()
 }
