@@ -1,8 +1,10 @@
 package main
 
 import (
+	"encoding/base64"
 	"log"
 	"net/http"
+	"os"
 	"time"
 
 	"github.com/parkan/go-hauk/api"
@@ -11,6 +13,13 @@ import (
 )
 
 func main() {
+	// Allow passing the bcrypt hash base64-encoded (avoids compose $ pitfalls).
+	if b64 := os.Getenv("HAUK_PASSWORD_HASH_B64"); b64 != "" {
+		if raw, err := base64.StdEncoding.DecodeString(b64); err == nil {
+			_ = os.Setenv("HAUK_PASSWORD_HASH", string(raw))
+		}
+	}
+
 	cfg := config.Load()
 
 	var st store.Store
