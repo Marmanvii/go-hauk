@@ -65,7 +65,9 @@ func main() {
 		MaxHeaderBytes:    1 << 16,
 	}
 
+	shutdownDone := make(chan struct{})
 	go func() {
+		defer close(shutdownDone)
 		<-ctx.Done()
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()
@@ -75,7 +77,13 @@ func main() {
 	}()
 
 	log.Printf("starting hauk on %s", cfg.ListenAddr)
-	if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+	err := srv.ListenAndServe()
+	if err != nil && !errors.Is(err, http.ErrServerClosed) {
 		log.Fatalf("server error: %v", err)
+	}
+	// ListenAndServe returns ErrServerClosed as soon as Shutdown starts; wait
+	// for in-flight requests to drain before the process exits.
+	if errors.Is(err, http.ErrServerClosed) {
+		<-shutdownDone
 	}
 }
