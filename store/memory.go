@@ -80,6 +80,18 @@ func (m *Memory) Exists(ctx context.Context, key string) (bool, error) {
 	return true, nil
 }
 
+// Sweep removes expired entries.
+func (m *Memory) Sweep() {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	now := time.Now()
+	for k, e := range m.data {
+		if !e.expireAt.IsZero() && now.After(e.expireAt) {
+			delete(m.data, k)
+		}
+	}
+}
+
 func (m *Memory) Clear() {
 	m.mu.Lock()
 	defer m.mu.Unlock()
