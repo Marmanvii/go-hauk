@@ -90,7 +90,7 @@ func TestRejectsNonFiniteInputs(t *testing.T) {
 		if !strings.Contains(w.Body.String(), "Invalid location!") {
 			t.Errorf("lat %s: got %q", v, w.Body.String())
 		}
-		w := postForm(srv, "/api/post.php", url.Values{
+		w = postForm(srv, "/api/post.php", url.Values{
 			"sid": {sid}, "lat": {"-33.4489"}, "lon": {"-70.6693"}, "time": {v},
 		})
 		if !strings.Contains(w.Body.String(), "Invalid location!") {
