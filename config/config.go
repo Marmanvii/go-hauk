@@ -140,7 +140,7 @@ func Load() *Config {
 		velUnit = MetersPerSecond
 	}
 
-	return &Config{
+	cfg := &Config{
 		ListenAddr:     envStr("HAUK_LISTEN_ADDR", ":8080"),
 		PublicURL:      envStr("HAUK_PUBLIC_URL", "http://localhost:8080/"),
 		RedisAddr:      envStr("HAUK_REDIS_ADDR", "localhost:6379"),
@@ -160,7 +160,7 @@ func Load() *Config {
 		MaxCachedPts:   envInt("HAUK_MAX_CACHED_PTS", 3),
 		MaxShownPts:    envInt("HAUK_MAX_SHOWN_PTS", 100),
 		LinkStyle:      LinkStyle(envInt("HAUK_LINK_STYLE", 0)),
-		AllowLinkReq:   envBool("HAUK_ALLOW_LINK_REQ", true),
+		AllowLinkReq:   envBool("HAUK_ALLOW_LINK_REQ", false),
 		ReservedLinks:  make(map[string][]string),
 		ReserveWL:      envBool("HAUK_RESERVE_WHITELIST", false),
 		MapTileURI:     envStr("HAUK_MAP_TILE_URI", "https://tile.openstreetmap.org/{z}/{x}/{y}.png"),
@@ -176,4 +176,12 @@ func Load() *Config {
 		RateLimitAdopt:  envInt("HAUK_RATE_LIMIT_ADOPT", 10),
 		TrustProxy:      envBool("HAUK_TRUST_PROXY", true),
 	}
+	// Guard against nonsensical values that would break session point storage.
+	if cfg.MaxCachedPts < 1 {
+		cfg.MaxCachedPts = 1
+	}
+	if cfg.MaxShownPts < 1 {
+		cfg.MaxShownPts = 1
+	}
+	return cfg
 }
