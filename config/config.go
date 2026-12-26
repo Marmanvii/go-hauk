@@ -86,9 +86,10 @@ type Config struct {
 	RequestTimeout    int
 
 	// rate limiting
-	RateLimitAuth   int  // requests per minute for auth endpoints
-	RateLimitAdopt  int  // requests per minute for adopt/join endpoints
-	TrustProxy      bool // trust X-Forwarded-For headers
+	RateLimitAuth   int    // requests per minute for auth endpoints
+	RateLimitAdopt  int    // requests per minute for adopt/join endpoints
+	TrustProxy      bool   // trust forwarding headers from trusted proxies
+	TrustedProxies  string // comma-separated extra trusted proxy IPs/CIDRs
 }
 
 func envStr(key, def string) string {
@@ -175,6 +176,7 @@ func Load() *Config {
 		RateLimitAuth:   envInt("HAUK_RATE_LIMIT_AUTH", 10),
 		RateLimitAdopt:  envInt("HAUK_RATE_LIMIT_ADOPT", 10),
 		TrustProxy:      envBool("HAUK_TRUST_PROXY", true),
+		TrustedProxies:  envStr("HAUK_TRUSTED_PROXIES", ""),
 	}
 	// Guard against nonsensical values that would break session point storage.
 	if cfg.MaxCachedPts < 1 {

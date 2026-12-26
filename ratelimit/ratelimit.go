@@ -16,22 +16,46 @@ type entry struct {
 }
 
 type Limiter struct {
-	mu         sync.Mutex
-	entries    map[string]*entry
-	limit      int
-	window     time.Duration
-	lastSweep  time.Time
-	trustProxy bool
+	mu          sync.Mutex
+	entries     map[string]*entry
+	limit       int
+	window      time.Duration
+	lastSweep   time.Time
+	trustProxy  bool
+	trustedNets []*net.IPNet
 }
 
-func New(limit int, window time.Duration, trustProxy bool) *Limiter {
-	return &Limiter{
+func New(limit int, window time.Duration, trustProxy bool, trustedProxies string) *Limiter {
+	l := &Limiter{
 		entries:    make(map[string]*entry),
 		limit:      limit,
 		window:     window,
 		lastSweep:  time.Now(),
 		trustProxy: trustProxy,
 	}
+	// Extra trusted proxy addresses/CIDRs beyond loopback/private peers.
+	for _, part := range strings.Split(trustedProxies, ",") {
+		part = strings.TrimSpace(part)
+		if part == "" {
+			continue
+		}
+		if !strings.Contains(part, "/") {
+			ip := net.ParseIP(part)
+			if ip == nil {
+				continue
+			}
+			if v4 := ip.To4(); v4 != nil {
+				l.trustedNets = append(l.trustedNets, &net.IPNet{IP: v4, Mask: net.CIDRMask(32, 32)})
+			} else {
+				l.trustedNets = append(l.trustedNets, &net.IPNet{IP: ip, Mask: net.CIDRMask(128, 128)})
+			}
+			continue
+		}
+		if _, n, err := net.ParseCIDR(part); err == nil {
+			l.trustedNets = append(l.trustedNets, n)
+		}
+	}
+	return l
 }
 
 // Allow checks if request from key should be allowed
@@ -58,17 +82,9 @@ func (l *Limiter) Allow(key string) bool {
 
 	e, ok := l.entries[key]
 	if !ok || now.After(e.resetAt) {
-		// new entry - evict the stale/oldest entry when at capacity instead of
-		// rejecting new clients (prevents a full table from locking everyone out)
+		// new entry - keep live entries intact; reject new keys when full
 		if len(l.entries) >= maxEntries {
-			var oldestKey string
-			var oldest time.Time
-			for k, ent := range l.entries {
-				if oldestKey == "" || ent.resetAt.Before(oldest) {
-					oldestKey, oldest = k, ent.resetAt
-				}
-			}
-			delete(l.entries, oldestKey)
+			return false
 		}
 		l.entries[key] = &entry{
 			count:   1,
@@ -116,9 +132,9 @@ func (l *Limiter) clientIP(r *http.Request) string {
 	}
 	host = strings.Trim(host, "[]")
 
-	// Only trust forwarding headers from a local reverse proxy or tunnel
-	// (loopback/private peer), never from the open internet.
-	if l.trustProxy && isLocalProxy(host) {
+	// Only trust forwarding headers from a local reverse proxy/tunnel or an
+	// explicitly configured proxy address, never from arbitrary peers.
+	if l.trustProxy && l.isTrustedProxy(host) {
 		// Cloudflare sets CF-Connecting-IP and overwrites client-supplied values.
 		if cf := strings.TrimSpace(r.Header.Get("CF-Connecting-IP")); cf != "" {
 			return cf
@@ -138,8 +154,9 @@ func (l *Limiter) clientIP(r *http.Request) string {
 	return host
 }
 
-// isLocalProxy reports whether peer is a loopback or private network address.
-func isLocalProxy(peer string) bool {
+// isTrustedProxy reports whether peer is a loopback/private address or matches
+// one of the configured HAUK_TRUSTED_PROXIES entries.
+func (l *Limiter) isTrustedProxy(peer string) bool {
 	ip := net.ParseIP(peer)
 	if ip == nil {
 		return false
@@ -147,5 +164,13 @@ func isLocalProxy(peer string) bool {
 	if ip4 := ip.To4(); ip4 != nil {
 		ip = ip4
 	}
-	return ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast()
+	if ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() {
+		return true
+	}
+	for _, n := range l.trustedNets {
+		if n.Contains(ip) {
+			return true
+		}
+	}
+	return false
 }

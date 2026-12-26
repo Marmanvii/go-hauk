@@ -24,3 +24,10 @@ func TestLoadAllowsCustomLinksWhenEnabled(t *testing.T) {
 		t.Error("HAUK_ALLOW_LINK_REQ=true was ignored")
 	}
 }
+
+func TestLoadTrustedProxies(t *testing.T) {
+	t.Setenv("HAUK_TRUSTED_PROXIES", "203.0.113.0/24, 198.51.100.7")
+	if got := Load().TrustedProxies; got != "203.0.113.0/24, 198.51.100.7" {
+		t.Errorf("TrustedProxies = %q", got)
+	}
+}
