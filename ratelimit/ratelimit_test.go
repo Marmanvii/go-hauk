@@ -96,12 +96,14 @@ func TestClientIPTrustedProxyCIDRs(t *testing.T) {
 	if got := l.clientIP(r); got != "198.51.100.1" {
 		t.Fatalf("configured CIDR proxy not trusted: got %q", got)
 	}
+	r = httptest.NewRequest("GET", "/", nil)
 	r.RemoteAddr = "198.51.100.7:4321"
 	r.Header.Set("X-Forwarded-For", "198.51.100.42")
 	if got := l.clientIP(r); got != "198.51.100.42" {
 		t.Fatalf("configured single-IP proxy not trusted: got %q", got)
 	}
 	// Peer outside configured ranges is still untrusted.
+	r = httptest.NewRequest("GET", "/", nil)
 	r.RemoteAddr = "198.51.100.8:4321"
 	r.Header.Set("CF-Connecting-IP", "198.51.100.1")
 	if got := l.clientIP(r); got != "198.51.100.8" {
