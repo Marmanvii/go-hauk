@@ -96,6 +96,10 @@ func (s *Server) handlePost(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
+	if session.HasExpired() {
+		fmt.Fprintln(w, "Session expired!")
+		return
+	}
 
 	fmt.Fprintln(w, "OK")
 	fmt.Fprintf(w, "%s?%%s\n", s.cfg.PublicURL)

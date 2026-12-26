@@ -20,7 +20,7 @@ func TestSecurityHeaders(t *testing.T) {
 		"X-Content-Type-Options":  "nosniff",
 		"X-Frame-Options":         "DENY",
 		"Referrer-Policy":         "no-referrer",
-		"Permissions-Policy":      "geolocation=(), camera=(), microphone=()",
+		"Permissions-Policy":      "geolocation=(self), camera=(), microphone=()",
 		"Cache-Control":           "no-cache",
 	}
 	for k, want := range checks {
