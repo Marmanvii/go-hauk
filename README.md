@@ -80,3 +80,20 @@ drop-in replacement for the php backend. works with the existing android app and
 ## license
 
 same as upstream (apache 2.0).
+
+## fork changes (Marmanvii)
+
+This fork tracks `parkan/go-hauk` and adds:
+
+- **in-memory store** — set `HAUK_REDIS_ADDR=memory` to run without Redis
+  (shares reset on restart, same as Hauk's memcached); expired entries are
+  swept every minute.
+- **`HAUK_PASSWORD_HASH_B64`** — optional base64-encoded bcrypt hash, avoids
+  compose interpolating the `$` in the hash.
+- **`CF-Connecting-IP`** — preferred over `X-Forwarded-For` for the rate
+  limiter when `HAUK_TRUST_PROXY=true` behind Cloudflare.
+- **hardened image** — tests run during build, container runs as non-root
+  `hauk` user.
+
+Images: `ghcr.io/marmanvii/go-hauk:<tag>` (published by the release workflow on
+`v*` tags).
