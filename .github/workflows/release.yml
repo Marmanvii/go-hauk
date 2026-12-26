@@ -1,6 +1,8 @@
-# rolling :latest image, published manually from the Actions tab (Run workflow)
+# Publish this fork's image to GHCR on tag pushes or manually from the Actions tab.
 name: release
 on:
+  push:
+    tags: ['v*']
   workflow_dispatch:
 permissions:
   contents: read
@@ -20,6 +22,8 @@ jobs:
         with:
           context: .
           push: true
+          platforms: linux/amd64
           tags: |
-            ghcr.io/parkan/go-hauk:latest
-            ghcr.io/parkan/go-hauk:${{ github.sha }}
+            ghcr.io/marmanvii/go-hauk:latest
+            ghcr.io/marmanvii/go-hauk:${{ github.ref_name }}
+            ghcr.io/marmanvii/go-hauk:sha-${{ github.sha }}
