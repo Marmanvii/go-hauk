@@ -50,7 +50,7 @@ func (s *Server) handleFetch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	w.Header().Set("Content-Type", "text/json")
+	w.Header().Set("Content-Type", "application/json")
 	now := float64(time.Now().UnixNano()) / 1e9
 
 	switch shareType {
