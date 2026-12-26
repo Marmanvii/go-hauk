@@ -3,6 +3,7 @@ package api
 import (
 	"io/fs"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/parkan/go-hauk/auth"
@@ -13,7 +14,16 @@ import (
 	"github.com/parkan/go-hauk/store"
 )
 
-const backendVersion = "1.6.2-go"
+const (
+	backendVersion = "1.6.2-go"
+
+	// Mirrors the page CSP (frontend/index.html) and adds framing/base-uri
+	// restrictions that meta tags cannot express.
+	contentSecurityPolicy = "default-src 'self'; script-src 'self'; style-src 'self'; img-src * data:; connect-src 'self'; font-src 'none'; object-src 'none'; media-src 'none'; frame-src 'none'; form-action 'none'; worker-src 'none'; manifest-src 'none'; frame-ancestors 'none'; base-uri 'none'"
+
+	// API forms are tiny; reject oversized request bodies before parsing.
+	maxBodyBytes = 64 << 10
+)
 
 type Server struct {
 	mux         *http.ServeMux
@@ -31,8 +41,8 @@ func NewServer(cfg *config.Config, s store.Store) *Server {
 		cfg:     cfg,
 		store:   s,
 		linkgen: linkgen.New(s, cfg.LinkStyle),
-		rlAuth:  ratelimit.New(cfg.RateLimitAuth, time.Minute, cfg.TrustProxy),
-		rlAdopt: ratelimit.New(cfg.RateLimitAdopt, time.Minute, cfg.TrustProxy),
+		rlAuth:  ratelimit.New(cfg.RateLimitAuth, time.Minute, cfg.TrustProxy, cfg.TrustedProxies),
+		rlAdopt: ratelimit.New(cfg.RateLimitAdopt, time.Minute, cfg.TrustProxy, cfg.TrustedProxies),
 	}
 
 	switch cfg.AuthMethod {
@@ -54,6 +64,7 @@ func NewServer(cfg *config.Config, s store.Store) *Server {
 	srv.mux.HandleFunc("POST /api/adopt.php", srv.rlAdopt.WrapFunc(srv.handleAdopt))
 	srv.mux.HandleFunc("POST /api/new-link.php", srv.handleNewLink)
 	srv.mux.HandleFunc("GET /dynamic.js.php", srv.handleDynamic)
+	srv.mux.HandleFunc("GET /healthz", srv.handleHealth)
 
 	staticFS, _ := fs.Sub(frontend.Files, ".")
 	srv.mux.Handle("/", http.FileServer(http.FS(staticFS)))
@@ -61,7 +72,29 @@ func NewServer(cfg *config.Config, s store.Store) *Server {
 	return srv
 }
 
+func (s *Server) handleHealth(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	_, _ = w.Write([]byte("OK\n"))
+}
+
 func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("X-Hauk-Version", backendVersion)
+	w.Header().Set("Content-Security-Policy", contentSecurityPolicy)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("X-Frame-Options", "DENY")
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	w.Header().Set("Permissions-Policy", "geolocation=(self), camera=(), microphone=()")
+
+	path := r.URL.Path
+	if strings.HasPrefix(path, "/api/") || path == "/dynamic.js.php" {
+		// Location data and share links must never be stored by caches.
+		w.Header().Set("Cache-Control", "no-store")
+	} else if path == "/" || strings.HasSuffix(path, ".html") {
+		w.Header().Set("Cache-Control", "no-cache")
+	}
+
+	if r.Body != nil {
+		r.Body = http.MaxBytesReader(w, r.Body, maxBodyBytes)
+	}
 	s.mux.ServeHTTP(w, r)
 }

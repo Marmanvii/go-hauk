@@ -2,6 +2,7 @@ package api
 
 import (
 	"fmt"
+	"math"
 	"net/http"
 	"strconv"
 	"strings"
@@ -32,6 +33,10 @@ func (s *Server) handlePost(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprintln(w, "Session expired!")
 		return
 	}
+	if session.HasExpired() {
+		fmt.Fprintln(w, "Session expired!")
+		return
+	}
 
 	var point []any
 
@@ -41,6 +46,9 @@ func (s *Server) handlePost(w http.ResponseWriter, r *http.Request) {
 		timeF, err3 := strconv.ParseFloat(ts, 64)
 
 		if err1 != nil || err2 != nil || err3 != nil ||
+			math.IsNaN(latF) || math.IsInf(latF, 0) ||
+			math.IsNaN(lonF) || math.IsInf(lonF, 0) ||
+			math.IsNaN(timeF) || math.IsInf(timeF, 0) ||
 			latF < -90 || latF > 90 || lonF < -180 || lonF > 180 {
 			fmt.Fprintln(w, "Invalid location!")
 			return
@@ -88,7 +96,6 @@ func (s *Server) handlePost(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "internal error", http.StatusInternalServerError)
 		return
 	}
-
 	if session.HasExpired() {
 		fmt.Fprintln(w, "Session expired!")
 		return

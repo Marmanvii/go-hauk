@@ -3,6 +3,7 @@ package api
 import (
 	"context"
 	"fmt"
+	"math"
 	"net/http"
 	"regexp"
 	"strconv"
@@ -18,6 +19,8 @@ const (
 )
 
 var linkIDRe = regexp.MustCompile(`^[\w-]+$`)
+
+const maxCustomLinkLength = 64
 
 func (s *Server) handleCreate(w http.ResponseWriter, r *http.Request) {
 	ctx := r.Context()
@@ -47,7 +50,7 @@ func (s *Server) handleCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	i, err := strconv.ParseFloat(interval, 64)
-	if err != nil || i <= 0 {
+	if err != nil || math.IsNaN(i) || math.IsInf(i, 0) || i <= 0 {
 		fmt.Fprintln(w, "Invalid interval!")
 		return
 	}
@@ -117,7 +120,7 @@ func (s *Server) handleCreate(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
-		if customLink != "" && linkIDRe.MatchString(customLink) {
+		if customLink != "" && len(customLink) <= maxCustomLinkLength && linkIDRe.MatchString(customLink) {
 			if err := s.tryCustomLink(ctx, customLink, user); err == nil {
 				share.SetID(customLink)
 			}
@@ -149,7 +152,7 @@ func (s *Server) handleCreate(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
-		if customLink != "" && linkIDRe.MatchString(customLink) {
+		if customLink != "" && len(customLink) <= maxCustomLinkLength && linkIDRe.MatchString(customLink) {
 			if err := s.tryCustomLink(ctx, customLink, user); err == nil {
 				share.SetID(customLink)
 			}

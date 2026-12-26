@@ -3,7 +3,7 @@ package model
 import (
 	"context"
 	"crypto/rand"
-	"encoding/binary"
+	"math/big"
 	"strconv"
 	"time"
 
@@ -98,7 +98,11 @@ func NewGroupShare(s store.Store, publicURL string, linkGen func() (string, erro
 	if err != nil {
 		return nil, err
 	}
-	pin := GroupPinMin + cryptoRandInt(GroupPinMax-GroupPinMin+1)
+	pinOffset, err := cryptoRandInt(GroupPinMax - GroupPinMin + 1)
+	if err != nil {
+		return nil, err
+	}
+	pin := GroupPinMin + pinOffset
 	return &GroupShare{
 		store:     s,
 		id:        id,
@@ -203,8 +207,10 @@ func LoadShareType(ctx context.Context, s store.Store, id string) (int, error) {
 	return st.Type, nil
 }
 
-func cryptoRandInt(max int) int {
-	var b [8]byte
-	rand.Read(b[:])
-	return int(binary.LittleEndian.Uint64(b[:]) % uint64(max))
+func cryptoRandInt(max int) (int, error) {
+	n, err := rand.Int(rand.Reader, big.NewInt(int64(max)))
+	if err != nil {
+		return 0, err
+	}
+	return int(n.Int64()), nil
 }

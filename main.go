@@ -1,10 +1,14 @@
 package main
 
 import (
+	"context"
 	"encoding/base64"
+	"errors"
 	"log"
 	"net/http"
 	"os"
+	"os/signal"
+	"syscall"
 	"time"
 
 	"github.com/parkan/go-hauk/api"
@@ -20,6 +24,9 @@ func main() {
 		}
 	}
 
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
 	cfg := config.Load()
 
 	var st store.Store
@@ -27,8 +34,15 @@ func main() {
 		mem := store.NewMemory()
 		st = mem
 		go func() {
-			for range time.Tick(time.Minute) {
-				mem.Sweep()
+			ticker := time.NewTicker(time.Minute)
+			defer ticker.Stop()
+			for {
+				select {
+				case <-ticker.C:
+					mem.Sweep()
+				case <-ctx.Done():
+					return
+				}
 			}
 		}()
 		log.Printf("using in-memory store (active shares are lost on restart)")
@@ -40,10 +54,36 @@ func main() {
 		st = redis
 	}
 
-	srv := api.NewServer(cfg, st)
+	handler := api.NewServer(cfg, st)
+	srv := &http.Server{
+		Addr:              cfg.ListenAddr,
+		Handler:           handler,
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       120 * time.Second,
+		MaxHeaderBytes:    1 << 16,
+	}
+
+	shutdownDone := make(chan struct{})
+	go func() {
+		defer close(shutdownDone)
+		<-ctx.Done()
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := srv.Shutdown(shutdownCtx); err != nil {
+			log.Printf("shutdown error: %v", err)
+		}
+	}()
 
 	log.Printf("starting hauk on %s", cfg.ListenAddr)
-	if err := http.ListenAndServe(cfg.ListenAddr, srv); err != nil {
+	err := srv.ListenAndServe()
+	if err != nil && !errors.Is(err, http.ErrServerClosed) {
 		log.Fatalf("server error: %v", err)
+	}
+	// ListenAndServe returns ErrServerClosed as soon as Shutdown starts; wait
+	// for in-flight requests to drain before the process exits.
+	if errors.Is(err, http.ErrServerClosed) {
+		<-shutdownDone
 	}
 }
