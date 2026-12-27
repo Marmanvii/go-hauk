@@ -19,7 +19,7 @@ func TestSecurityHeaders(t *testing.T) {
 		"Content-Security-Policy": "",
 		"X-Content-Type-Options":  "nosniff",
 		"X-Frame-Options":         "DENY",
-		"Referrer-Policy":         "no-referrer",
+		"Referrer-Policy":         "strict-origin-when-cross-origin",
 		"Permissions-Policy":      "geolocation=(self), camera=(), microphone=()",
 		"Cache-Control":           "no-cache",
 	}
