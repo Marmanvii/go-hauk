@@ -24,6 +24,6 @@ jobs:
           push: true
           platforms: linux/amd64
           tags: |
-            ghcr.io/marmanvii/go-hauk:latest
-            ghcr.io/marmanvii/go-hauk:${{ github.ref_name }}
-            ghcr.io/marmanvii/go-hauk:sha-${{ github.sha }}
+            ghcr.io/marmanvii/goshawk:latest
+            ghcr.io/marmanvii/goshawk:${{ github.ref_name }}
+            ghcr.io/marmanvii/goshawk:sha-${{ github.sha }}
